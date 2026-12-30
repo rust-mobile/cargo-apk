@@ -2,22 +2,31 @@ name: Publish
 
 on:
   push:
-    branches: [main]
-    paths: "**/Cargo.toml"
+    tags:
+      - "ndk-build-*"
+      - "cargo-apk-*"
+
+# Tags for multiple crates on the same commit are published by a single run
+concurrency:
+  group: publish-${{ github.sha }}
+  cancel-in-progress: true
 
 jobs:
   Publish:
     if: github.repository_owner == 'rust-mobile'
     runs-on: ubuntu-latest
-    strategy:
-      max-parallel: 1 # ensure crate order
-      fail-fast: false
-      matrix:
-        crate:
-          - { name: "ndk-build", target: "x86_64-unknown-linux-gnu" }
-          - { name: "cargo-apk", target: "x86_64-unknown-linux-gnu" }
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v7
-      - name: Publish ${{ matrix.crate.name }}
-        continue-on-error: true
-        run: cargo publish --manifest-path ${{ matrix.crate.name }}/Cargo.toml --target ${{ matrix.crate.target }} --token ${{ secrets.cratesio_token }}
+        with:
+          fetch-depth: 0 # Fetch all tags
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+      # Cargo publishes these in dependency order
+      - name: Publish all crates that are tagged on this commit
+        run: cargo publish $(git tag --points-at HEAD | sed -E 's/^(.*)-[0-9].*$/-p \1/')
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
