@@ -20,6 +20,7 @@ pub struct Ndk {
     ndk_path: PathBuf,
     build_tools_version: String,
     version: (u32, u32, u32),
+    max_native_api_level: u32,
     /// API levels of installed SDK platforms, sorted ascending
     platforms: Vec<u32>,
     /// Every installed SDK platform directory, keyed by API level
@@ -149,6 +150,14 @@ impl Ndk {
             })
             .expect("No `Pkg.Revision` in source.properties");
 
+        let max_native_api_level =
+            std::fs::read_to_string(ndk_path.join("build/core/platforms.mk"))?
+                .lines()
+                .find_map(|line| line.strip_prefix("NDK_MAX_PLATFORM_LEVEL := "))
+                .expect("No `NDK_MAX_PLATFORM_LEVEL` in platforms.mk")
+                .parse()
+                .expect("Failed to parse `NDK_MAX_PLATFORM_LEVEL` from platforms.mk");
+
         let platform_dirs = parse_platform_dirs(&sdk_path.join("platforms"))?;
         if platform_dirs.is_empty() {
             return Err(NdkError::NoPlatformFound);
@@ -160,6 +169,7 @@ impl Ndk {
             ndk_path,
             build_tools_version,
             version,
+            max_native_api_level,
             platforms: platform_dirs.keys().copied().collect(),
             platform_dirs,
         })
@@ -181,6 +191,11 @@ impl Ndk {
     // `27.3.13750724` is ahead of the first r28 release at `28.0.1243356`.
     pub fn version(&self) -> (u32, u32, u32) {
         self.version
+    }
+
+    /// Highest API level supported by the NDK, i.e. the upper limit for `min_sdk_version`
+    pub fn max_native_api_level(&self) -> u32 {
+        self.max_native_api_level
     }
 
     /// API levels of all installed SDK platforms, sorted ascending.  These are not limited to

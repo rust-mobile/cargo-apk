@@ -7,11 +7,19 @@ use std::process::Command;
 pub fn cargo_ndk(
     ndk: &Ndk,
     target: Target,
-    sdk_version: u32,
+    min_sdk_version: u32,
     target_dir: impl AsRef<Path>,
 ) -> Result<Command, NdkError> {
+    let max_native_api_level = ndk.max_native_api_level();
+    if min_sdk_version > max_native_api_level {
+        return Err(NdkError::MinSdkVersionTooHigh {
+            min_sdk_version,
+            max_native_api_level,
+        });
+    }
+
     let triple = target.rust_triple();
-    let clang_target = format!("--target={}{}", target.ndk_llvm_triple(), sdk_version);
+    let clang_target = format!("--target={}{}", target.ndk_llvm_triple(), min_sdk_version);
     let mut cargo = Command::new("cargo");
 
     const SEP: &str = "\x1f";
