@@ -1,6 +1,6 @@
 use crate::error::NdkError;
 use crate::target::Target;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -15,7 +15,39 @@ pub struct Ndk {
     ndk_path: PathBuf,
     build_tools_version: String,
     version: (u32, u32, u32),
+    /// API levels of installed SDK platforms that are also supported by the NDK, sorted ascending
     platforms: Vec<u32>,
+    /// Every installed SDK platform directory, keyed by API level
+    platform_dirs: BTreeMap<u32, PathBuf>,
+}
+
+/// Parses the API level and minor version from an SDK platform directory name like
+/// `android-36` or `android-36.1`.  Returns [`None`] for anything else, such as SDK
+/// extensions (`android-36-ext19`) and previews (`android-Baklava`).
+fn parse_platform_dir_name(name: &str) -> Option<(u32, u32)> {
+    let version = name.strip_prefix("android-")?;
+    let (major, minor) = version.split_once('.').unwrap_or((version, "0"));
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+/// Collects all SDK platforms in `platforms_dir`, keyed by API level.  The highest minor
+/// version is used for every API level, as it contains the newest `android.jar`.
+fn parse_platform_dirs(platforms_dir: &Path) -> Result<BTreeMap<u32, PathBuf>, NdkError> {
+    let by_version = std::fs::read_dir(platforms_dir)
+        .or(Err(NdkError::PathNotFound(platforms_dir.to_owned())))?
+        .filter_map(|entry| entry.ok())
+        .filter(|entry| entry.path().is_dir())
+        .filter_map(|entry| {
+            let version = parse_platform_dir_name(entry.file_name().to_str()?)?;
+            Some((version, entry.path()))
+        })
+        .collect::<BTreeMap<_, _>>();
+
+    // Sorted ascending, so the highest minor version of every API level is inserted last
+    Ok(by_version
+        .into_iter()
+        .map(|((level, _minor), path)| (level, path))
+        .collect())
 }
 
 impl Ndk {
@@ -125,16 +157,10 @@ impl Ndk {
             .parse::<u32>()
             .unwrap();
 
-        let platforms_dir = sdk_path.join("platforms");
-        let platforms: Vec<u32> = std::fs::read_dir(&platforms_dir)
-            .or(Err(NdkError::PathNotFound(platforms_dir)))?
-            .filter_map(|path| path.ok())
-            .filter(|path| path.path().is_dir())
-            .filter_map(|path| path.file_name().into_string().ok())
-            .filter_map(|name| {
-                name.strip_prefix("android-")
-                    .and_then(|api| api.parse::<u32>().ok())
-            })
+        let platform_dirs = parse_platform_dirs(&sdk_path.join("platforms"))?;
+        let platforms: Vec<u32> = platform_dirs
+            .keys()
+            .copied()
             .filter(|level| (min_platform_level..=max_platform_level).contains(level))
             .collect();
 
@@ -149,6 +175,7 @@ impl Ndk {
             build_tools_version,
             version,
             platforms,
+            platform_dirs,
         })
     }
 
@@ -214,15 +241,13 @@ impl Ndk {
         self.highest_supported_platform().min(36)
     }
 
+    /// Returns the installed SDK platform directory for API level `platform`, which may
+    /// have a minor version suffix such as `android-36.1`.
     pub fn platform_dir(&self, platform: u32) -> Result<PathBuf, NdkError> {
-        let dir = self
-            .sdk_path
-            .join("platforms")
-            .join(format!("android-{platform}"));
-        if !dir.exists() {
-            return Err(NdkError::PlatformNotFound(platform));
-        }
-        Ok(dir)
+        self.platform_dirs
+            .get(&platform)
+            .cloned()
+            .ok_or(NdkError::PlatformNotFound(platform))
     }
 
     pub fn android_jar(&self, platform: u32) -> Result<PathBuf, NdkError> {
@@ -507,6 +532,61 @@ mod tests {
     fn test_detect() {
         let ndk = Ndk::from_env().unwrap();
         assert_eq!(ndk.build_tools_version(), "29.0.2");
-        assert_eq!(ndk.platforms(), &[29, 28]);
+        assert_eq!(ndk.platforms(), &[28, 29]);
+    }
+
+    /// Fake `platforms` directory that is removed again when dropped, also when a test fails
+    struct FakePlatformsDir(PathBuf);
+
+    impl FakePlatformsDir {
+        fn new(test: &str, platforms: &[&str]) -> Self {
+            let root =
+                std::env::temp_dir().join(format!("ndk-build-{test}-{}", std::process::id()));
+            for platform in platforms {
+                std::fs::create_dir_all(root.join(platform)).unwrap();
+            }
+            Self(root)
+        }
+    }
+
+    impl Drop for FakePlatformsDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn test_platform_dir_name() {
+        assert_eq!(parse_platform_dir_name("android-36"), Some((36, 0)));
+        assert_eq!(parse_platform_dir_name("android-36.1"), Some((36, 1)));
+        assert_eq!(parse_platform_dir_name("android-37.0"), Some((37, 0)));
+        assert_eq!(parse_platform_dir_name("android-36-ext19"), None);
+        assert_eq!(parse_platform_dir_name("android-37.2-beta1"), None);
+        assert_eq!(parse_platform_dir_name("android-Baklava"), None);
+        assert_eq!(parse_platform_dir_name("something-else"), None);
+    }
+
+    #[test]
+    fn test_platform_dirs() {
+        let fake = FakePlatformsDir::new(
+            "platform-dirs",
+            &[
+                "android-35",
+                "android-36",
+                "android-36.1",
+                "android-36-ext19",
+                "android-37.0",
+                "android-Baklava",
+            ],
+        );
+        let platform_dirs = parse_platform_dirs(&fake.0).unwrap();
+        assert_eq!(
+            platform_dirs.into_iter().collect::<Vec<_>>(),
+            [
+                (35, fake.0.join("android-35")),
+                (36, fake.0.join("android-36.1")),
+                (37, fake.0.join("android-37.0")),
+            ]
+        );
     }
 }
