@@ -34,6 +34,11 @@ pub enum NdkError {
     NoPlatformFound,
     #[error("Platform `{0}` is not installed.")]
     PlatformNotFound(u32),
+    #[error("`min_sdk_version` `{min_sdk_version}` is higher than the maximum API level `{max_native_api_level}` supported by the NDK. Lower it or install a newer NDK.")]
+    MinSdkVersionTooHigh {
+        min_sdk_version: u32,
+        max_native_api_level: u32,
+    },
     #[error("Target is not supported.")]
     UnsupportedTarget,
     #[error("Host `{0}` is not supported.")]

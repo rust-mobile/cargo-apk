@@ -4,6 +4,7 @@
 - Support SDK platforms with a minor version suffix such as `platforms/android-36.1`, preferring the highest minor version for each API level. ([#75](https://github.com/rust-mobile/cargo-apk/pull/75))
 - **Breaking:** `Ndk::platforms()` and `Ndk::highest_supported_platform()` now return all installed SDK platforms, no longer limited to the API levels supported by the NDK. ([#75](https://github.com/rust-mobile/cargo-apk/pull/75))
 - Fix `Ndk::sysroot_platform_lib_dir()` returning a higher instead of lower API level when `min_sdk_version` is not provided by the NDK, such as `25` on NDK r25 and below. ([#75](https://github.com/rust-mobile/cargo-apk/pull/75))
+- Report a clear error when `min_sdk_version` is higher than the maximum API level supported by the NDK, instead of failing to link. ([#75](https://github.com/rust-mobile/cargo-apk/pull/75))
 - Link and `zipalign` all libraries with 16KiB alignment for Android 15+. ([#76](https://github.com/rust-mobile/cargo-apk/pull/76))
 
 # 0.10.0 (2023-11-30)
