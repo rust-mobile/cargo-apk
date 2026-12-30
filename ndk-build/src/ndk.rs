@@ -1,6 +1,6 @@
 use crate::error::NdkError;
 use crate::target::Target;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -20,7 +20,7 @@ pub struct Ndk {
     ndk_path: PathBuf,
     build_tools_version: String,
     version: (u32, u32, u32),
-    /// API levels of installed SDK platforms that are also supported by the NDK, sorted ascending
+    /// API levels of installed SDK platforms, sorted ascending
     platforms: Vec<u32>,
     /// Every installed SDK platform directory, keyed by API level
     platform_dirs: BTreeMap<u32, PathBuf>,
@@ -149,27 +149,8 @@ impl Ndk {
             })
             .expect("No `Pkg.Revision` in source.properties");
 
-        let ndk_platforms = std::fs::read_to_string(ndk_path.join("build/core/platforms.mk"))?;
-        let ndk_platforms = ndk_platforms
-            .split('\n')
-            .map(|s| s.split_once(" := ").unwrap())
-            .collect::<HashMap<_, _>>();
-
-        let min_platform_level = ndk_platforms["NDK_MIN_PLATFORM_LEVEL"]
-            .parse::<u32>()
-            .unwrap();
-        let max_platform_level = ndk_platforms["NDK_MAX_PLATFORM_LEVEL"]
-            .parse::<u32>()
-            .unwrap();
-
         let platform_dirs = parse_platform_dirs(&sdk_path.join("platforms"))?;
-        let platforms: Vec<u32> = platform_dirs
-            .keys()
-            .copied()
-            .filter(|level| (min_platform_level..=max_platform_level).contains(level))
-            .collect();
-
-        if platforms.is_empty() {
+        if platform_dirs.is_empty() {
             return Err(NdkError::NoPlatformFound);
         }
 
@@ -179,7 +160,7 @@ impl Ndk {
             ndk_path,
             build_tools_version,
             version,
-            platforms,
+            platforms: platform_dirs.keys().copied().collect(),
             platform_dirs,
         })
     }
@@ -202,6 +183,8 @@ impl Ndk {
         self.version
     }
 
+    /// API levels of all installed SDK platforms, sorted ascending.  These are not limited to
+    /// the native API levels supported by the NDK.
     pub fn platforms(&self) -> &[u32] {
         &self.platforms
     }
