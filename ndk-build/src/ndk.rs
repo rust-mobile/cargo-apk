@@ -8,6 +8,11 @@ use std::process::Command;
 /// [`Ndk::debug_key`]
 pub const DEFAULT_DEV_KEYSTORE_PASSWORD: &str = "android";
 
+/// Default target SDK platform, as currently [required by Google Play].
+///
+/// [required by Google Play]: https://developer.android.com/distribute/best-practices/develop/target-sdk
+pub const DEFAULT_TARGET_PLATFORM: u32 = 36;
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Ndk {
     sdk_path: PathBuf,
@@ -233,12 +238,16 @@ impl Ndk {
         self.platforms().iter().max().cloned().unwrap()
     }
 
-    /// Returns platform `36` as currently [required by Google Play], or lower
-    /// when the detected SDK does not support it yet.
-    ///
-    /// [required by Google Play]: https://developer.android.com/distribute/best-practices/develop/target-sdk
+    /// Returns the highest installed platform up to [`DEFAULT_TARGET_PLATFORM`].  Still returns
+    /// [`DEFAULT_TARGET_PLATFORM`] if only newer platforms are installed, as targeting those opts
+    /// in to behaviour changes and should be explicit.
     pub fn default_target_platform(&self) -> u32 {
-        self.highest_supported_platform().min(36)
+        self.platforms
+            .iter()
+            .copied()
+            .filter(|&level| level <= DEFAULT_TARGET_PLATFORM)
+            .max()
+            .unwrap_or(DEFAULT_TARGET_PLATFORM)
     }
 
     /// Returns the installed SDK platform directory for API level `platform`, which may
