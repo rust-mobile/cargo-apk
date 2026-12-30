@@ -1,6 +1,11 @@
-# Unreleased
+# 0.11.0 (2026-12-30)
 
 - **Breaking:** Default `target_sdk_version` to `36` (if installed), matching Google Play requirements starting August 31 2026.
+- Bump `ndk-build` to [`0.11.0`](https://github.com/rust-mobile/cargo-apk/releases/tag/ndk-build-0.11.0) with various fixes:
+  - Support for SDK platforms with a minor version suffix, such as `android-36.1`;
+  - SDK platforms are no longer limited to the API levels supported by the NDK;
+  - A clear error when `min_sdk_version` is too high for the NDK;
+  - All libraries are linked and aligned to 16KiB for Android 15+.
 
 # 0.10.0 (2023-11-30)
 
