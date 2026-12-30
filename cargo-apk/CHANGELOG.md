@@ -1,5 +1,6 @@
 # 0.11.0 (2026-12-30)
 
+- Remove the deprecation notice from the README: `cargo-apk` and `ndk-build` are no longer deprecated in favour of `xbuild`.
 - **Breaking:** Default `target_sdk_version` to `36` (if installed), matching Google Play requirements starting August 31 2026.
 - Bump `ndk-build` to [`0.11.0`](https://github.com/rust-mobile/cargo-apk/releases/tag/ndk-build-0.11.0) with various fixes:
   - Support for SDK platforms with a minor version suffix, such as `android-36.1`;
