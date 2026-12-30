@@ -470,7 +470,7 @@ impl Ndk {
             if path.exists() {
                 return Ok(path);
             }
-            tmp_platform += 1;
+            tmp_platform -= 1;
         }
 
         // Look for the minimum API level supported by the NDK
